@@ -1,0 +1,20 @@
+import os
+
+# Ohne gesetzte DATABASE_URL laufen die Tests gegen eine In-Memory-SQLite.
+# In der CI-Pipeline setzen wir sie später auf ein echtes Postgres.
+os.environ.setdefault("DATABASE_URL", "sqlite://")
+
+import pytest  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app.db import Base, engine  # noqa: E402
+from app.main import app  # noqa: E402
+
+
+@pytest.fixture
+def client():
+    # Jeder Test startet mit leeren Tabellen, damit Tests sich nicht gegenseitig beeinflussen.
+    Base.metadata.drop_all(engine)
+    Base.metadata.create_all(engine)
+    with TestClient(app) as c:
+        yield c
