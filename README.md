@@ -11,6 +11,18 @@ uv run uvicorn app.main:app --reload
 # API docs: http://127.0.0.1:8000/docs
 ```
 
+## Run with Docker (API + Postgres)
+
+```bash
+cp .env.example .env     # then change the password
+docker compose up --build
+curl http://127.0.0.1:8000/health
+```
+
+The image is a multi-stage build: dependencies are installed from `uv.lock` in a
+build stage, the runtime image contains only the virtual environment and the app
+code, runs as a non-root user and has a Docker `HEALTHCHECK` on `/health`.
+
 ## Test and lint
 
 ```bash
