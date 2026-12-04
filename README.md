@@ -87,3 +87,7 @@ uv run ruff format --check .
 |---|---|---|
 | `DATABASE_URL` | `sqlite:///./dev.db` | Any SQLAlchemy URL, e.g. Postgres |
 | `APP_VERSION` | `dev` | Set by the pipeline to the Git commit |
+
+## Live demo
+
+Interactive API docs: http://13.63.35.105/docs
