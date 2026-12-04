@@ -144,10 +144,11 @@ data "aws_iam_policy_document" "github_assume" {
 
     # Nur Jobs aus genau diesem Repo UND im Environment "production" dürfen die Rolle annehmen.
     # Ein Pull Request aus einem Fork bekommt sie also nie.
+    # Format "immutable subject": repo:OWNER@OWNER_ID/REPO@REPO_ID:environment:ENV
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repo}:environment:${var.github_environment}"]
+      values   = ["repo:${local.github_owner}@${var.github_owner_id}/${local.github_repo_name}@${var.github_repo_id}:environment:${var.github_environment}"]
     }
   }
 }
@@ -180,4 +181,9 @@ resource "aws_iam_role_policy" "github_deploy" {
   name   = "deploy-via-ssm"
   role   = aws_iam_role.github_deploy.id
   policy = data.aws_iam_policy_document.github_deploy.json
+}
+
+locals {
+  github_owner     = split("/", var.github_repo)[0]
+  github_repo_name = split("/", var.github_repo)[1]
 }

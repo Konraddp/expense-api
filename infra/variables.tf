@@ -16,6 +16,22 @@ variable "github_repo" {
   default     = "Konraddp/expense-api"
 }
 
+# Unveränderliche IDs von GitHub (öffentlich, nicht geheim):
+#   gh api /repos/Konraddp/expense-api --jq '"owner_id=\(.owner.id) repo_id=\(.id)"'
+# Neue Repos (ab 15.07.2026) tragen sie im OIDC-"sub"-Claim. Damit ist die Rolle an genau
+# dieses Repo gebunden, auch wenn jemand später ein gleichnamiges Repo anlegt.
+variable "github_owner_id" {
+  description = "Numerische, unveränderliche ID des Repo-Owners"
+  type        = string
+  default     = "133505588"
+}
+
+variable "github_repo_id" {
+  description = "Numerische, unveränderliche ID des Repos"
+  type        = string
+  default     = "1480658018"
+}
+
 variable "github_environment" {
   description = "GitHub-Environment des Deploy-Jobs; nur Jobs in diesem Environment bekommen die Rolle"
   type        = string
