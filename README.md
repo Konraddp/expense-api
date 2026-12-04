@@ -1,5 +1,7 @@
 # expense-api
 
+[![CI/CD](https://github.com/Konraddp/expense-api/actions/workflows/ci.yml/badge.svg)](https://github.com/Konraddp/expense-api/actions/workflows/ci.yml)
+
 Small REST API for tracking expenses, built as a DevOps learning project:
 app → container → CI/CD pipeline → automated deployment → infrastructure as code → monitoring.
 
@@ -22,6 +24,16 @@ curl http://127.0.0.1:8000/health
 The image is a multi-stage build: dependencies are installed from `uv.lock` in a
 build stage, the runtime image contains only the virtual environment and the app
 code, runs as a non-root user and has a Docker `HEALTHCHECK` on `/health`.
+
+## CI/CD pipeline
+
+`.github/workflows/ci.yml` runs on every push and pull request:
+
+1. **Lint & Test**: `ruff` and `pytest` against a real Postgres service container.
+2. **Build, Smoke Test & Push**: builds the image natively on ARM, starts it and checks
+   that `/health` reports the current commit, then pushes exactly that image to
+   `ghcr.io/konraddp/expense-api` (tags `sha-<commit>` and `latest`). Pull requests build
+   and test, but never push.
 
 ## Test and lint
 

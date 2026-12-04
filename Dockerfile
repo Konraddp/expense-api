@@ -30,6 +30,11 @@ COPY app ./app
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1
 
+# Die Pipeline übergibt hier den Git-Commit. /health zeigt ihn an.
+# Bewusst weit unten: Ein neuer Wert macht nur die folgenden Schichten ungültig.
+ARG APP_VERSION=dev
+ENV APP_VERSION=$APP_VERSION
+
 USER app
 EXPOSE 8000
 
