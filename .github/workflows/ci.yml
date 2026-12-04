@@ -6,10 +6,11 @@ on:
   pull_request:
   workflow_dispatch:
 
-# Ein neuer Push auf denselben Branch bricht den alten, noch laufenden Lauf ab.
+# Pull Requests: ein neuer Push bricht den alten Lauf ab.
+# main: Läufe warten aufeinander, damit kein Deployment mittendrin abgebrochen wird.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Least Privilege: standardmäßig nur Lesezugriff. Jobs erweitern das gezielt.
 permissions:
@@ -132,3 +133,82 @@ jobs:
           for tag in $TAGS; do
             docker push "$tag"
           done
+
+  deploy:
+    name: Deploy to AWS
+    needs: build
+    # Nur Pushes auf main, und erst wenn die AWS-Infrastruktur existiert (Variablen gesetzt).
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: ${{ vars.APP_URL }}
+    permissions:
+      contents: read
+      id-token: write # erlaubt GitHub, ein OIDC-Token für AWS auszustellen
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Log in to AWS via OIDC (no stored keys)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Deploy via SSM Run Command
+        env:
+          INSTANCE_ID: ${{ vars.AWS_INSTANCE_ID }}
+          SHA: ${{ github.sha }}
+        run: |
+          compose_b64=$(base64 -w0 deploy/compose.prod.yaml)
+          script_b64=$(base64 -w0 deploy/remote-deploy.sh)
+          params=$(jq -n --arg c "$compose_b64" --arg s "$script_b64" --arg sha "$SHA" '{commands: [
+            "set -eu",
+            "mkdir -p /opt/expense-api",
+            "cd /opt/expense-api",
+            "echo \($c) | base64 -d > compose.yaml",
+            "echo \($s) | base64 -d > deploy.sh",
+            "bash deploy.sh sha-\($sha) \($sha)"
+          ]}')
+
+          cmd_id=$(aws ssm send-command \
+            --instance-ids "$INSTANCE_ID" \
+            --document-name AWS-RunShellScript \
+            --comment "Deploy ${SHA:0:7}" \
+            --parameters "$params" \
+            --query Command.CommandId --output text)
+          echo "SSM Command ID: $cmd_id"
+
+          status=Pending
+          for i in $(seq 1 60); do
+            sleep 5
+            status=$(aws ssm get-command-invocation --command-id "$cmd_id" --instance-id "$INSTANCE_ID" \
+              --query Status --output text 2>/dev/null || echo Pending)
+            echo "Status: $status"
+            case "$status" in Success|Failed|Cancelled|TimedOut) break ;; esac
+          done
+
+          echo "----- Ausgabe vom Server -----"
+          aws ssm get-command-invocation --command-id "$cmd_id" --instance-id "$INSTANCE_ID" \
+            --query StandardOutputContent --output text
+          aws ssm get-command-invocation --command-id "$cmd_id" --instance-id "$INSTANCE_ID" \
+            --query StandardErrorContent --output text >&2
+          test "$status" = Success
+
+      - name: Check public endpoint
+        if: vars.APP_URL != ''
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          SHA: ${{ github.sha }}
+        run: |
+          for i in $(seq 1 12); do
+            if body=$(curl -fsS --max-time 5 "$APP_URL/health"); then
+              echo "$body"
+              echo "$body" | grep -q "\"version\":\"$SHA\"" && exit 0
+            fi
+            sleep 5
+          done
+          echo "Öffentlicher Endpoint liefert nicht die neue Version"
+          exit 1

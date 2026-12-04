@@ -1,0 +1,29 @@
+#!/bin/bash
+# Läuft genau einmal beim ersten Start der Instanz (cloud-init).
+# Log auf dem Server: /var/log/cloud-init-output.log
+set -euxo pipefail
+
+# 1 GB Swap als Reserve, damit Postgres + API bei Lastspitzen nicht vom OOM-Killer beendet werden.
+if [ ! -f /swapfile ]; then
+  dd if=/dev/zero of=/swapfile bs=1M count=1024
+  chmod 600 /swapfile
+  mkswap /swapfile
+  swapon /swapfile
+  echo '/swapfile none swap defaults 0 0' >> /etc/fstab
+fi
+
+# Docker aus den Amazon-Linux-Paketquellen, Compose-Plugin von GitHub (gepinnte Version).
+dnf install -y docker
+systemctl enable --now docker
+mkdir -p /usr/local/lib/docker/cli-plugins
+curl -fsSL "https://github.com/docker/compose/releases/download/${compose_version}/docker-compose-linux-aarch64" \
+  -o /usr/local/lib/docker/cli-plugins/docker-compose
+chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+
+# Arbeitsverzeichnis und Datenbank-Passwort. Das Passwort wird HIER erzeugt und
+# verlässt den Server nie: Es steht weder im Git noch im Terraform-State noch in GitHub.
+mkdir -p /opt/expense-api
+if [ ! -f /opt/expense-api/.env ]; then
+  umask 077
+  echo "POSTGRES_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_hex(24))')" > /opt/expense-api/.env
+fi

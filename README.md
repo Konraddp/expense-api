@@ -35,6 +35,34 @@ code, runs as a non-root user and has a Docker `HEALTHCHECK` on `/health`.
    `ghcr.io/konraddp/expense-api` (tags `sha-<commit>` and `latest`). Pull requests build
    and test, but never push.
 
+## Deployment (AWS)
+
+```
+git push ─► GitHub Actions ─► test ─► build + smoke test ─► ghcr.io
+                                                   │
+                         OIDC (no stored AWS keys) ▼
+                    AWS SSM Run Command ─► EC2 (t4g.small, ARM)
+                                           docker compose: api + postgres
+```
+
+- `infra/` (Terraform): EC2 instance in the default VPC, security group (HTTP only, no SSH port),
+  instance role for SSM, GitHub OIDC provider and a deploy role that may only run
+  `AWS-RunShellScript` on this one instance.
+- `deploy/`: production compose file and the deploy script. The pipeline ships both to the
+  server on every deployment, waits until all containers are healthy, checks that `/health`
+  reports the new commit and rolls back to the previous image tag if not.
+- The database password is generated on the server and never leaves it.
+
+```bash
+cd infra
+export AWS_PROFILE=expense
+terraform init
+terraform plan
+terraform apply
+terraform output -raw github_setup | sh   # sets the GitHub variables
+terraform destroy                         # removes everything again
+```
+
 ## Test and lint
 
 ```bash

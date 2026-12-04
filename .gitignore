@@ -14,3 +14,11 @@ wheels/
 
 # Secrets
 .env
+
+# Terraform: State enthält Infrastruktur-Details und gehört nicht ins Git.
+# .terraform.lock.hcl dagegen SCHON (fixiert die Provider-Versionen).
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+crash.log
