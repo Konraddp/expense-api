@@ -63,6 +63,22 @@ terraform output -raw github_setup | sh   # sets the GitHub variables
 terraform destroy                         # removes everything again
 ```
 
+## Observability
+
+- **Metrics** at `/metrics` (Prometheus format): request count and latency per route template,
+  status codes, a business metric (`expenses_created_total`) and the running version.
+- **Structured logs**: one JSON line per request on stdout, with a request ID that is also returned
+  in the `X-Request-ID` header.
+- **Local monitoring stack**: Prometheus scrapes the API, Grafana shows a provisioned dashboard,
+  alert rules cover API down, error rate above 5 % and p95 latency above 500 ms.
+
+```bash
+docker compose --profile monitoring up -d --build --wait
+./scripts/traffic.sh            # generate some load
+# Grafana:    http://127.0.0.1:3000  (dashboard "expense-api")
+# Prometheus: http://127.0.0.1:9090/alerts
+```
+
 ## Test and lint
 
 ```bash

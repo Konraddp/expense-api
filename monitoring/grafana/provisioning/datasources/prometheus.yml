@@ -1,0 +1,9 @@
+# Grafana bekommt Prometheus als Datenquelle automatisch beim Start (kein Klicken nötig).
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true

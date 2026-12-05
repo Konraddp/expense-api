@@ -1,0 +1,123 @@
+"""Observability: Prometheus-Metriken und strukturierte JSON-Logs pro Request."""
+
+import json
+import logging
+import sys
+import time
+import uuid
+from datetime import UTC, datetime
+
+from fastapi import FastAPI, Request, Response
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
+
+# --- Metriken ---------------------------------------------------------------
+# Labels bewusst klein halten: "route" ist die Vorlage (/expenses/{expense_id}),
+# nicht der echte Pfad. Sonst entstünde pro ID eine eigene Zeitreihe
+# ("Cardinality Explosion"), und Prometheus würde langsam und speicherhungrig.
+HTTP_REQUESTS = Counter(
+    "http_requests_total",
+    "Anzahl HTTP-Requests",
+    ["method", "route", "status"],
+)
+HTTP_DURATION = Histogram(
+    "http_request_duration_seconds",
+    "Antwortzeit der HTTP-Requests",
+    ["method", "route"],
+    buckets=(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5),
+)
+EXPENSES_CREATED = Counter(
+    "expenses_created_total",
+    "Neu angelegte Ausgaben (fachliche Metrik)",
+)
+BUILD_INFO = Gauge(
+    "expense_api_build_info",
+    "Laufende Version (Wert immer 1, Version steht im Label)",
+    ["version"],
+)
+
+# --- Logging ----------------------------------------------------------------
+logger = logging.getLogger("expense_api")
+
+
+class JsonFormatter(logging.Formatter):
+    """Eine JSON-Zeile pro Log-Eintrag: maschinenlesbar für Loki, CloudWatch, ELK & Co."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        entry = {
+            "ts": datetime.fromtimestamp(record.created, UTC).isoformat(timespec="milliseconds"),
+            "level": record.levelname,
+            "msg": record.getMessage(),
+        }
+        entry.update(getattr(record, "fields", {}))
+        if record.exc_info:
+            entry["exc"] = self.formatException(record.exc_info)
+        return json.dumps(entry, ensure_ascii=False)
+
+
+class _StdoutHandler(logging.StreamHandler):
+    """Schreibt immer ins *aktuelle* sys.stdout (wichtig, wenn es umgeleitet wird, z. B. Tests)."""
+
+    @property
+    def stream(self):
+        return sys.stdout
+
+    @stream.setter
+    def stream(self, _value):
+        pass
+
+
+def configure_logging() -> None:
+    # Container-Prinzip: Logs gehen nach stdout, nicht in Dateien. Docker/Plattform sammelt sie ein.
+    handler = _StdoutHandler()
+    handler.setFormatter(JsonFormatter())
+    logger.handlers[:] = [handler]
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
+
+
+def _route_template(request: Request) -> str:
+    route = request.scope.get("route")
+    return getattr(route, "path", "unmatched")
+
+
+def setup_observability(app: FastAPI, version: str) -> None:
+    configure_logging()
+    BUILD_INFO.labels(version=version).set(1)
+
+    @app.middleware("http")
+    async def observe(request: Request, call_next):
+        # Request-ID übernehmen oder erzeugen: verbindet Log-Zeilen über Dienste hinweg.
+        request_id = request.headers.get("x-request-id") or uuid.uuid4().hex
+        start = time.perf_counter()
+        status = 500
+        try:
+            response = await call_next(request)
+            status = response.status_code
+            response.headers["X-Request-ID"] = request_id
+            return response
+        except Exception:
+            logger.exception("unhandled error", extra={"fields": {"request_id": request_id}})
+            raise
+        finally:
+            duration = time.perf_counter() - start
+            route = _route_template(request)
+            if route != "/metrics":  # Prometheus' eigene Abfragen nicht mitzählen
+                HTTP_REQUESTS.labels(request.method, route, str(status)).inc()
+                HTTP_DURATION.labels(request.method, route).observe(duration)
+                logger.info(
+                    "request",
+                    extra={
+                        "fields": {
+                            "request_id": request_id,
+                            "method": request.method,
+                            "path": request.url.path,
+                            "route": route,
+                            "status": status,
+                            "duration_ms": round(duration * 1000, 1),
+                        }
+                    },
+                )
+
+    @app.get("/metrics", include_in_schema=False)
+    def metrics() -> Response:
+        return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)

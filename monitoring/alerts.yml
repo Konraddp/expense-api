@@ -1,0 +1,36 @@
+# Alarmregeln: Wann soll ein Mensch geweckt werden?
+# Regel: auf Symptome alarmieren, die Nutzer spüren (nicht erreichbar, Fehler, langsam),
+# nicht auf jede Ursache (CPU hoch o. Ä.).
+groups:
+  - name: expense-api
+    rules:
+      - alert: ApiDown
+        expr: up{job="expense-api"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "expense-api ist nicht erreichbar"
+          description: "Prometheus kann /metrics seit mehr als 30 Sekunden nicht abrufen."
+
+      - alert: HighErrorRate
+        # Anteil der 5xx-Antworten an allen Antworten der letzten 2 Minuten
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[2m]))
+            / sum(rate(http_requests_total[2m])) > 0.05
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Mehr als 5 % Serverfehler"
+
+      - alert: SlowRequests
+        # 95 % der Requests sollen schneller als 500 ms sein
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_request_duration_seconds_bucket[5m]))) > 0.5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "p95-Antwortzeit über 500 ms"

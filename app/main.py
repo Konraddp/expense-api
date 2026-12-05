@@ -14,6 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.db import Base, Expense, engine, get_session
+from app.observability import EXPENSES_CREATED, setup_observability
 
 # Wird später von der CI-Pipeline auf den Git-Commit gesetzt. So sieht man im
 # Betrieb sofort, welche Version läuft.
@@ -31,6 +32,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="expense-api", version=APP_VERSION, lifespan=lifespan)
+setup_observability(app, APP_VERSION)
 SessionDep = Annotated[Session, Depends(get_session)]
 
 
@@ -99,6 +101,7 @@ def create_expense(data: ExpenseIn, session: SessionDep):
     )
     session.add(expense)
     session.commit()
+    EXPENSES_CREATED.inc()
     return to_out(expense)
 
 

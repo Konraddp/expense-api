@@ -1,0 +1,9 @@
+# Dashboards als Code: Grafana lädt alle JSON-Dateien aus diesem Ordner.
+apiVersion: 1
+providers:
+  - name: expense-api
+    folder: expense-api
+    type: file
+    disableDeletion: true
+    options:
+      path: /var/lib/grafana/dashboards
