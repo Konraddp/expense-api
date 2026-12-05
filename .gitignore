@@ -23,3 +23,6 @@ wheels/
 *.tfvars
 crash.log
 tfplan
+
+# macOS
+.DS_Store
