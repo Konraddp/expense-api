@@ -1,0 +1,23 @@
+# Dependabot öffnet automatisch Pull Requests für neue Versionen.
+# Die Pipeline prüft jeden davon; gemergt wird nur, was grün ist.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      python: { patterns: ["*"] }
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      actions: { patterns: ["*"] }
+
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly }
+
+  - package-ecosystem: terraform
+    directory: /infra
+    schedule: { interval: monthly }
