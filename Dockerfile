@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ---- Stage 1: Abhängigkeiten installieren ----------------------------------
-FROM python:3.13-slim AS builder
+FROM python:3.15-slim AS builder
 
 # uv als einzelne Binärdatei aus dem offiziellen Image übernehmen (gepinnt).
 COPY --from=ghcr.io/astral-sh/uv:0.11 /uv /bin/uv
@@ -18,7 +18,7 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-install-project
 
 # ---- Stage 2: schlankes Laufzeit-Image --------------------------------------
-FROM python:3.13-slim
+FROM python:3.15-slim
 
 # Eigener Benutzer ohne Root-Rechte.
 RUN groupadd --system app && useradd --system --gid app --no-create-home app
