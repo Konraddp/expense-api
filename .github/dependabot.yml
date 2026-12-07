@@ -17,6 +17,10 @@ updates:
   - package-ecosystem: docker
     directory: /
     schedule: { interval: weekly }
+    ignore:
+      # Python-Upgrades bewusst und gemeinsam mit .python-version und CI, nicht nur im Image
+      - dependency-name: python
+        update-types: ["version-update:semver-minor"]
 
   - package-ecosystem: terraform
     directory: /infra
