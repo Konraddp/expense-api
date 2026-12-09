@@ -65,3 +65,14 @@ def test_requests_are_logged_as_json(client, capsys):
     assert entry["status"] == 404
     assert entry["level"] == "INFO"
     assert isinstance(entry["duration_ms"], float)
+
+
+def test_uvicorn_logs_are_json(client, capsys):
+    import json
+    import logging
+
+    logging.getLogger("uvicorn.error").info("Started server process [%d]", 42)
+    line = capsys.readouterr().out.strip().splitlines()[-1]
+    entry = json.loads(line)
+    assert entry["logger"] == "uvicorn.error"
+    assert entry["msg"] == "Started server process [42]"

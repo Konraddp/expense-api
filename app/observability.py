@@ -46,6 +46,7 @@ class JsonFormatter(logging.Formatter):
         entry = {
             "ts": datetime.fromtimestamp(record.created, UTC).isoformat(timespec="milliseconds"),
             "level": record.levelname,
+            "logger": record.name,
             "msg": record.getMessage(),
         }
         entry.update(getattr(record, "fields", {}))
@@ -66,13 +67,20 @@ class _StdoutHandler(logging.StreamHandler):
         pass
 
 
+# uvicorn richtet beim Start eigene Text-Logger ein. Die App wird erst danach importiert,
+# deshalb können wir sie hier auf JSON umstellen ("uvicorn.access" ist per --no-access-log aus).
+UVICORN_LOGGERS = ("uvicorn", "uvicorn.error")
+
+
 def configure_logging() -> None:
     # Container-Prinzip: Logs gehen nach stdout, nicht in Dateien. Docker/Plattform sammelt sie ein.
     handler = _StdoutHandler()
     handler.setFormatter(JsonFormatter())
-    logger.handlers[:] = [handler]
-    logger.setLevel(logging.INFO)
-    logger.propagate = False
+    for name in ("expense_api", *UVICORN_LOGGERS):
+        log = logging.getLogger(name)
+        log.handlers[:] = [handler]
+        log.setLevel(logging.INFO)
+        log.propagate = False
 
 
 def _route_template(request: Request) -> str:
