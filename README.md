@@ -91,6 +91,7 @@ docker compose --profile monitoring up -d --build --wait
 | Job | What it does | Pull request | Push to `main` |
 |---|---|---|---|
 | **Lint & Test** | `uv sync --locked`, ruff, pytest against a Postgres service container | ✓ | ✓ |
+| **Terraform Checks** | `terraform fmt -check` and `terraform validate` on `infra/`, no AWS credentials needed | ✓ | ✓ |
 | **Build, Smoke Test & Push Image** | Builds the image natively on ARM, starts it, checks that `/health` reports the current commit, then pushes exactly that image | build + test only | ✓ push to ghcr.io |
 | **Deploy to AWS** | Assumes an AWS role via OIDC and deploys through SSM (see below) | skipped | ✓ if infrastructure exists |
 
