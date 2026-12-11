@@ -62,6 +62,33 @@ jobs:
       - name: Run tests against Postgres
         run: uv run pytest -v
 
+  terraform:
+    name: Terraform Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Infrastruktur-Code wird geprüft wie Anwendungscode. Braucht keine AWS-Zugangsdaten:
+    # fmt und validate arbeiten nur mit dem Code und dem Provider-Schema.
+    defaults:
+      run:
+        working-directory: infra
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+
+      - name: Check formatting
+        run: terraform fmt -check -recursive -diff
+
+      - name: Init without backend (providers only, versions from .terraform.lock.hcl)
+        run: terraform init -backend=false -input=false
+
+      - name: Validate configuration
+        run: terraform validate
+
   build:
     name: Build, Smoke Test & Push Image
     needs: test # läuft nur, wenn Lint und Tests grün sind
