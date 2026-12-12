@@ -107,8 +107,9 @@ Design choices:
   older tag.
 - **Least privilege.** The workflow has read-only permissions by default. Only the build job may
   write packages, only the deploy job may request an OIDC token. Pull requests never push or deploy.
-- **Pinned actions.** Third-party actions run with repository permissions, so they are pinned to
-  versions.
+- **Actions pinned to commit SHAs.** Third-party actions run with repository permissions. A tag
+  like `v7` can be moved to different code later, a commit SHA cannot. The version stays visible
+  as a comment, and Dependabot updates SHA and comment together.
 
 `main` is protected by a ruleset: changes only via pull request, both checks must pass and the
 branch must be up to date. **Dependabot** opens grouped update PRs for Python packages, actions,
