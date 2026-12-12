@@ -14,11 +14,13 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.db import Base, Expense, engine, get_session
-from app.observability import EXPENSES_CREATED, setup_observability
+from app.observability import EXPENSES_CREATED, setup_observability, start_metrics_server
 
 # Wird später von der CI-Pipeline auf den Git-Commit gesetzt. So sieht man im
 # Betrieb sofort, welche Version läuft.
 APP_VERSION = os.getenv("APP_VERSION", "dev")
+# Eigener Port für /metrics, wird nicht veröffentlicht (siehe compose.prod.yaml). 0 = aus.
+METRICS_PORT = int(os.getenv("METRICS_PORT", "9100"))
 
 MONTH_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"
 CENT = Decimal("0.01")
@@ -28,7 +30,11 @@ CENT = Decimal("0.01")
 async def lifespan(_: FastAPI):
     # Für ein Lernprojekt reicht create_all. In echten Projekten: Migrationen (Alembic).
     Base.metadata.create_all(engine)
+    metrics_server = start_metrics_server(METRICS_PORT)
     yield
+    if metrics_server is not None:
+        metrics_server.shutdown()
+        metrics_server.server_close()
 
 
 app = FastAPI(title="expense-api", version=APP_VERSION, lifespan=lifespan)
