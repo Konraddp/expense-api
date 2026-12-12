@@ -45,7 +45,7 @@ flowchart LR
     end
 
     ec2 -->|pulls image| ghcr[(ghcr.io)]
-    prom[Prometheus + Grafana<br/>local] -.->|scrapes /metrics| api[expense-api]
+    prom[Prometheus + Grafana<br/>local] -.->|scrapes /metrics on internal port 9100| api[expense-api]
 ```
 
 | Layer | Tools |
@@ -153,8 +153,9 @@ the infrastructure is torn down.
 
 ## Observability
 
-- **Metrics** at `/metrics`: requests and latency per route, status codes, a business metric
-  (`expenses_created_total`) and the running version.
+- **Metrics** at `/metrics` on a separate internal port (9100): requests and latency per route,
+  status codes, a business metric (`expenses_created_total`) and the running version. Only the API
+  port is published on the server, so metrics are not publicly reachable.
 - **Structured logs**: one JSON line per request on stdout with method, route, status, duration
   and a request ID, which is also returned in the `X-Request-ID` header.
 - **Dashboard and alerts as code**: Grafana data source and dashboard are provisioned from
@@ -221,7 +222,6 @@ This is a single-instance learning setup. Known gaps, each tracked as an issue:
 - Alerts are visible in Prometheus but nobody is notified ([#4](../../issues/4))
 - The database lives on the instance volume; replacing the instance loses data, no backups
   ([#5](../../issues/5))
-- `/metrics` would be publicly reachable on the server ([#6](../../issues/6))
 - uvicorn's startup lines are not JSON yet ([#7](../../issues/7))
 - One instance, no high availability; Terraform state is local (a team would use a remote
   backend with locking)
@@ -235,7 +235,7 @@ The AWS deployment is torn down when not needed. A live demo can be started on r
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/health` | Liveness + database check, returns running version |
-| GET | `/metrics` | Prometheus metrics |
+| GET | `/metrics` | Prometheus metrics, **port 9100 only** (internal) |
 | POST | `/expenses` | Create an expense |
 | GET | `/expenses?month=YYYY-MM` | List expenses, optionally per month |
 | GET | `/expenses/summary?month=YYYY-MM` | Totals per category |
@@ -249,6 +249,7 @@ Amounts are stored as integer cents and returned as decimal strings (`"12.50"`),
 |---|---|---|
 | `DATABASE_URL` | `sqlite:///./dev.db` | Any SQLAlchemy URL, e.g. Postgres |
 | `APP_VERSION` | `dev` | Set by the pipeline to the Git commit |
+| `METRICS_PORT` | `9100` | Internal port for `/metrics`; `0` disables it (used in tests) |
 
 ### Project structure
 

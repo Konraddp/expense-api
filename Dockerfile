@@ -36,7 +36,8 @@ ARG APP_VERSION=dev
 ENV APP_VERSION=$APP_VERSION
 
 USER app
-EXPOSE 8000
+# 8000 = API (öffentlich), 9100 = /metrics (nur intern, für Prometheus)
+EXPOSE 8000 9100
 
 # Docker prüft regelmäßig selbst, ob die App gesund ist.
 HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \

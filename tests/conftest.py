@@ -3,6 +3,8 @@ import os
 # Ohne gesetzte DATABASE_URL laufen die Tests gegen eine In-Memory-SQLite.
 # In der CI-Pipeline setzen wir sie später auf ein echtes Postgres.
 os.environ.setdefault("DATABASE_URL", "sqlite://")
+# Kein separater Metrik-Server in Tests (sonst Portkonflikte bei jedem Testlauf).
+os.environ.setdefault("METRICS_PORT", "0")
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
