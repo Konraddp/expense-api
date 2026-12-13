@@ -26,6 +26,9 @@ services:
     ports:
       # Nur lokal erreichbar, nicht im ganzen Netzwerk.
       - "127.0.0.1:8000:8000"
+      # Metrik-Port nur lokal zum Ausprobieren (curl 127.0.0.1:9100/metrics).
+      # Prometheus braucht ihn nicht freigegeben, es erreicht api:9100 im Docker-Netz.
+      - "127.0.0.1:9100:9100"
     depends_on:
       db:
         condition: service_healthy

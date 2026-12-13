@@ -5,12 +5,37 @@ def sample(name, **labels):
     return REGISTRY.get_sample_value(name, labels) or 0.0
 
 
-def test_metrics_endpoint_exposes_prometheus_format(client):
-    r = client.get("/metrics")
-    assert r.status_code == 200
-    assert r.headers["content-type"].startswith("text/plain")
-    assert "http_requests_total" in r.text
-    assert "expense_api_build_info" in r.text
+def test_metrics_are_not_served_on_the_api_port(client):
+    # Öffentlich ist nur der API-Port. /metrics gibt es dort nicht (Issue #6).
+    assert client.get("/metrics").status_code == 404
+
+
+def test_metrics_server_runs_on_a_separate_port():
+    import socket
+    import urllib.request
+
+    from app.observability import start_metrics_server
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+
+    server = start_metrics_server(port)
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/metrics", timeout=5) as r:
+            body = r.read().decode()
+        assert r.status == 200
+        assert "http_requests_total" in body
+        assert "expense_api_build_info" in body
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_metrics_server_can_be_disabled():
+    from app.observability import start_metrics_server
+
+    assert start_metrics_server(0) is None
 
 
 def test_requests_are_counted_by_route_template_not_raw_path(client):
@@ -23,12 +48,6 @@ def test_requests_are_counted_by_route_template_not_raw_path(client):
     # Beide IDs landen in derselben Zeitreihe: keine Cardinality Explosion.
     assert sample("http_requests_total", **labels) == before + 2
     assert sample("http_requests_total", method="GET", route="/expenses/4711", status="404") == 0
-
-
-def test_metrics_endpoint_does_not_count_itself(client):
-    before = sample("http_requests_total", method="GET", route="/metrics", status="200")
-    client.get("/metrics")
-    assert sample("http_requests_total", method="GET", route="/metrics", status="200") == before
 
 
 def test_latency_is_recorded(client):

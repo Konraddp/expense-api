@@ -132,12 +132,14 @@ jobs:
 
       - name: Smoke test the built image
         run: |
-          docker run -d --name smoke -p 8000:8000 \
+          docker run -d --name smoke -p 8000:8000 -p 9100:9100 \
             -e DATABASE_URL=sqlite:////tmp/smoke.db expense-api:ci
           for i in $(seq 1 30); do
             if body=$(curl -fsS http://127.0.0.1:8000/health); then
               echo "$body"
               echo "$body" | grep -q '"version":"${{ github.sha }}"' || { echo "Falsche Version im Image"; exit 1; }
+              curl -fsS http://127.0.0.1:9100/metrics | grep -q expense_api_build_info || { echo "Metrik-Port antwortet nicht"; exit 1; }
+              test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/metrics)" = 404 || { echo "/metrics ist auf dem API-Port erreichbar"; exit 1; }
               exit 0
             fi
             sleep 1

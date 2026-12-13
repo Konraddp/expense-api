@@ -7,8 +7,8 @@ import time
 import uuid
 from datetime import UTC, datetime
 
-from fastapi import FastAPI, Request, Response
-from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
+from fastapi import FastAPI, Request
+from prometheus_client import Counter, Gauge, Histogram, start_http_server
 
 # --- Metriken ---------------------------------------------------------------
 # Labels bewusst klein halten: "route" ist die Vorlage (/expenses/{expense_id}),
@@ -109,23 +109,31 @@ def setup_observability(app: FastAPI, version: str) -> None:
         finally:
             duration = time.perf_counter() - start
             route = _route_template(request)
-            if route != "/metrics":  # Prometheus' eigene Abfragen nicht mitzählen
-                HTTP_REQUESTS.labels(request.method, route, str(status)).inc()
-                HTTP_DURATION.labels(request.method, route).observe(duration)
-                logger.info(
-                    "request",
-                    extra={
-                        "fields": {
-                            "request_id": request_id,
-                            "method": request.method,
-                            "path": request.url.path,
-                            "route": route,
-                            "status": status,
-                            "duration_ms": round(duration * 1000, 1),
-                        }
-                    },
-                )
+            HTTP_REQUESTS.labels(request.method, route, str(status)).inc()
+            HTTP_DURATION.labels(request.method, route).observe(duration)
+            logger.info(
+                "request",
+                extra={
+                    "fields": {
+                        "request_id": request_id,
+                        "method": request.method,
+                        "path": request.url.path,
+                        "route": route,
+                        "status": status,
+                        "duration_ms": round(duration * 1000, 1),
+                    }
+                },
+            )
 
-    @app.get("/metrics", include_in_schema=False)
-    def metrics() -> Response:
-        return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+def start_metrics_server(port: int):
+    """Startet /metrics auf einem eigenen Port, getrennt von der API.
+
+    Prometheus erreicht den Port im internen Netz (Docker-Netz bzw. VPC). Nach außen wird nur der
+    API-Port freigegeben, so sind Metriken nicht öffentlich. port=0 schaltet den Server ab (Tests).
+    """
+    if port == 0:
+        return None
+    server, _thread = start_http_server(port)
+    logger.info("metrics server started", extra={"fields": {"metrics_port": port}})
+    return server
